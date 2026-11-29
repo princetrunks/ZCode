@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Sando (2026-11-29): the optional "☁ Gemini 4 Neon" picker seat. Starts the fleet metering proxy (~/apps/fleet/bin/fleet-gemini-proxy)
+# on 127.0.0.1:8145 as its own user unit, with the key from the vault (creds env; never printed, never in Sando's config).
+# Every call is priced and written to the Planner's Gemini ledger and refused at GEMINI_MONTHLY_CAP_USD or the per-run cap
+# (FLEET_GEMINI_RUN_CAP_USD, $2 by default). Gemini is a cloud model: never pick it for client code or a local-only chat.
+#   scripts/sando-gemini-proxy          start (no-op when it is already up)
+#   scripts/sando-gemini-proxy stop     stop the unit it started
+set -euo pipefail
+UNIT=sando-gemini-proxy
+PORT=${SANDO_GEMINI_PORT:-8145}
+STATE="$HOME/.local/state/sando"
+if [[ "${1:-}" == "stop" ]]; then exec systemctl --user stop "$UNIT"; fi
+if systemctl --user is-active --quiet "$UNIT"; then echo "$UNIT already up on :$PORT"; exit 0; fi
+mkdir -p "$STATE"
+systemd-run --user --collect --unit "$UNIT" \
+  "$HOME/bin/creds" env GEMINI_AI_API_KEY -- \
+  python3 "$HOME/apps/fleet/bin/fleet-gemini-proxy" --name sando --port "$PORT" --port-file "$STATE/gemini-proxy.port"
+echo "$UNIT started on :$PORT (stop: $0 stop)"

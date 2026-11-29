@@ -77,7 +77,39 @@ Providers live in `~/.zcode/v2/provider_config.json` (schemaVersion 1): a person
 `api: {type: "openai-chat-completions", baseUrl: "http://127.0.0.1:8097/v1"}`, `access: {type: "api-key", apiKey: "forge"}`,
 `personalModelIds`, a **manual model rule** carrying every field of the manual schema, and `defaultModelSelection`.
 A missing field drops the model silently and every turn fails with "Select a model before continuing" — the cause is in
-`~/.zcode/cli/log/*.jsonl` under `error.cause`. Sando's system prompt is ~31k tokens, so the model needs a 128k window.
+`~/.zcode/cli/log/*.jsonl` under `error.cause`. Sando's system prompt is ~31k tokens, so the model needs a 128k window
+(or `SANDO_PROMPT_PROFILE=lean-local` for the 32k seats).
+
+### The forge seats (2026-11-29): `node scripts/sando-forge-seats.mjs --write`
+
+The picker list is generated from the forge, not typed by hand. The script reads the Planner's `modelRegistry.js` (port, model
+id, residency: `retired` seats stay out), `localTiers.js` (the Haiden / Suzu / Okumiya names), `cloudRelayModels.js`
+(Qwen4-Max, dropped when its trial expires), the systemd units (unit present, weights file present) and each server's `/props`
+(a running seat gets its served window). It backs up and rewrites `provider_config.json` and writes `sando-seats.json`.
+Without `--write` it prints the table; `--check` exits 1 when the written file is out of date.
+
+| picker entry | seat | port | window | card | how it comes up |
+|---|---|---|---|---|---|
+| Haiden · CRACK 27B + Torii-Kagi ×0.7 | `forge-haiden` | 8097 | 128k | 1 | card 1's default; `lora: [{id, scale: 0.7}]` per request, only while the adapter is verified for the running CRACK (else plain CRACK, badge "up (plain)") |
+| CRACK 27B (plain) | `forge-crack` (default pick; fleet-sando-run's ref) | 8097 | 128k | 1 | card 1's default |
+| Suzu · Bonsai 2 27B | `forge-bonsai2` | 8100 | 64k | 0 | beside voice; parked while a render holds card 0 |
+| Lily 9B | `forge-lily` | 8099 | 32k | 0 | always resident |
+| Okumiya · Build · Torii Coder 125B (Strata) | `forge-okumiya-build` | 8160 | 32k | 1 | `forge-mode strata` |
+| Okumiya · Think · Gemma 4 31B | `forge-okumiya-think` | 8108 | 96k | 1 | `forge-mode deep` |
+| Kintsugi 27B · 262k | `forge-kintsugi` | 8110 | 256k | 1 | `forge-mode kintsugi` |
+| Inkling 2 Mini (stock) | `forge-inkling2` | 8109 | 336k | 1 | `forge-mode inkling` |
+| Inkling uik-ep1 / Inkling ctx r2 (guard on) | `forge-inkling-uik` / `-ctx` | 8111 / 8112 | 336k | 1 | by hand (`uik-seat up [ctx]`) |
+| Arete 27B (night / trial) | `forge-arete` | 8106 | 32k | 1 | `forge-mode arete-voice` |
+| Torii Big 35B | `forge-torii-big` | 8094 | 256k | 1 | `forge-mode big` |
+| ☁ Qwen4-Max (+ fast) | `cloud-qwen4-max[-fast]` | 8143 | 256k | cloud | `nous-relay.service` (holds the key, $9.50 guard) |
+| ☁ Gemini 4 Neon | `cloud-gemini-neon` | 8145 | 128k | cloud | by hand: `scripts/sando-gemini-proxy` (fleet metering proxy, monthly + per-run caps) |
+
+The picker badge comes from `GET /api/sando/seats` (`packages/server/src/sandoSeats.ts`): `● up`, `○ start on demand`,
+`○ started by hand`, `✕ down` (a resident seat that should answer), `☁ relay off`. Sando never starts or switches a seat
+(no forge-mode from Sando). The ☁ seats are optional and metered: never for client code or a local-only chat. Dropped on
+purpose: the retired A4 seat, Gemma-4-12B huihui (retired; its old :8100 entry pointed at Bonsai), Qwythos (no unit),
+the stock Qwen3.8 / Ornith 9B / Gemma 4 coder / CRACK-voice duplicates. Tests: `scripts/sando-forge-seats.test.mjs`,
+`packages/server/test/sando-seats.test.mjs`, `packages/ui/test/sandoSeats.test.ts`.
 
 ## Headless
 

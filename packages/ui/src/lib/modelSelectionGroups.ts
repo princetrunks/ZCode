@@ -19,6 +19,8 @@ export interface ModelProviderGroupLabelOptions {
   startPlanBadgeLabel?: string;
   teamPlanBadgeLabel?: string;
   teamPlanFallbackLabel?: string;
+  /** Sando: providerId → live seat badge ("● up", "○ start on demand", …) from GET /api/sando/seats. */
+  seatBadges?: Record<string, string>;
 }
 
 function supportsRegistryApiFormat(
@@ -49,7 +51,11 @@ export function buildRegistryModelSelectGroups(
       {
         key: `registry-provider:${provider.providerId}`,
         label: accountPresentation?.label || provider.providerName?.trim() || provider.providerId,
-        ...(accountPresentation?.labelBadge ? { labelBadge: accountPresentation.labelBadge } : {}),
+        ...(accountPresentation?.labelBadge
+          ? { labelBadge: accountPresentation.labelBadge }
+          : labels.seatBadges?.[provider.providerId]
+            ? { labelBadge: labels.seatBadges[provider.providerId] }
+            : {}),
         ...(accountPresentation ? { directItems: true } : {}),
         items: provider.models.map(({ modelId, config }) => ({
           key: `registry-provider:${provider.providerId}:${modelId}`,

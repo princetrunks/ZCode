@@ -38,6 +38,7 @@ import {
 import { connectRemote, createRemoteBackend, type RemoteConnection } from "./remote/index.js";
 import { createHostCapabilityStore } from "./hostCapability.js";
 import { registerSandoBoardRoutes } from "./sandoBoardRoutes.js";
+import { registerSandoSeatsRoutes } from "./sandoSeats.js";
 
 function wrapWebSocket(ws: WebSocket): ISocket {
   const onData = new Emitter<VSBuffer>();
@@ -432,6 +433,8 @@ export function createHttpServer(
   const boardHost = options.host?.trim() || "localhost";
   if (authToken || boardHost === "localhost" || boardHost === "127.0.0.1" || boardHost === "::1") {
     registerSandoBoardRoutes(app);
+    // Sando seats: live up / start-on-demand state for the model picker (sandoSeats.ts). Read-only, loopback probes only.
+    registerSandoSeatsRoutes(app);
   }
 
   // 普通 `/ws` 永远是 terminal-client；浏览器/任意客户端设置旧 mode header
