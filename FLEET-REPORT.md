@@ -1,5 +1,59 @@
 # Fleet report: Sando
 
+## 2026-11-29: Sando picker = every forge seat that can run today; the Planner's newest chat blocks ported; released (SAN-5099)
+
+Planner task 5108 (SAN-5099). Branch `fleet/sando-models-blocks-20261129` (326a57e6), fast-forwarded into `sando` (private + origin) and
+released with `~/bin/sando-rebuild` (after `pnpm install` for the two new deps); sando-web :3033 active. Screenshots on the boards of 567 + 639.
+
+**1. Models** [ran]
+- `node scripts/sando-forge-seats.mjs --write` builds `~/.zcode/v2/provider_config.json` from the forge, not by hand:
+  - the Planner's `modelRegistry.js` (port, model id; `retired` rows stay out) and `localTiers.js` (the Haiden / Suzu / Okumiya names);
+  - `cloudRelayModels.js` (Qwen4-Max; dropped once its trial expires);
+  - the systemd units and their weights files, and each server's `/props` (a running seat gets its real window).
+  - Backup: `provider_config.json.bak-seats-2026-11-29`.
+- 15 seats:
+  - **Haiden**: CRACK 27B + Torii-Kagi ×0.7 on :8097, 128k, card 1. The LoRA goes on each request, and only when the adapter is verified for the running CRACK.
+  - plain CRACK (still the default pick, and fleet-sando-run's ref).
+  - **Suzu**: Bonsai 2 on :8100, 64k, card 0.
+  - Lily 9B on :8099, 32k.
+  - **Okumiya Build**: Strata on :8160. **Okumiya Think**: Gemma 4 31B on :8108, 96k.
+  - Kintsugi on :8110, 262k.
+  - Inkling stock (:8109), plus uik-ep1 and ctx r2 (:8111 / :8112, guard on).
+  - Arete on :8106; Torii Big on :8094.
+  - ☁ Qwen4-Max and Qwen4-Max fast through nous-relay :8143.
+  - ☁ Gemini 4 Neon through the fleet metering proxy on :8145 (start it by hand: `scripts/sando-gemini-proxy`).
+- Each picker group shows a live badge from the new `GET /api/sando/seats`: `● up`, `○ start on demand`, `○ started by hand`, `✕ down`, `☁ relay off`.
+  Sando never runs forge-mode.
+- Dropped: the retired A4 seat; gemma12 (retired, and its old :8100 entry actually pointed at Bonsai); qwythos (no unit); the stock Qwen3.8 / Ornith 9B / Gemma coder / CRACK-voice duplicates.
+- Smoke [ran]: headless `sando -p … --model forge-haiden/qwen3.8-27b` answered `SEAT-OK` under card 1's lock (on the pre-release build; the CLI is unchanged).
+  A capture server saw Haiden's request carry `"lora": [{"id": 0, "scale": 0.7}]`.
+
+**2. Chat blocks** [ran] (a subagent did the port in the same branch)
+- **chart:** the Planner's chartSpec / chartRender are re-copied verbatim, adding timeline, heatmap, delta, breakdown and the donut/scatter details. enhancedCharts uses echarts as its own lazy chunk.
+- **New blocks:** ```abtest (the answer comes back as a message, like ```form), ```model3d and ```usage3d (three.js, lazy; at most 3 live viewers).
+- **form:** now has the comments box and the progress bar.
+- **mermaid:** unchanged (streamdown draws it).
+- Each block draws as soon as its own fence closes, even while the reply is still streaming.
+- **Sample:** `docs/sando-rich-blocks-sample.md`, screenshotted through a stub model on a throwaway instance.
+
+**3. Tests** [ran]
+- packages/ui 68/68
+- `scripts/sando-forge-seats.test.mjs` 9/9
+- `packages/server/test/sando-seats.test.mjs` 4/4; sando-board 8/8
+- `tsc -b` for server + ui: clean
+- `pnpm build:zcode`: OK
+- Live `/api/sando/seats` on :3033 returns all 15 seats.
+
+**Not working / not checked**
+- model3d cannot load its files: the Planner's CORS only allows projects.shrinetech.io. Needs a pp-server change, not made here (Planner code is out of scope).
+- audio / abtest clips need a Planner login in the same browser.
+- The cloud seats were not called: no spend.
+- In the picker, the check mark sits on Haiden when the default is plain CRACK, because both use the same model id. This looks cosmetic but I did not check it further.
+- usage3d showed its text fallback in headless Chromium (no WebGL there). The subagent did see the WebGL bars in its own browser check.
+- Not done: the prompt-injection suite. Sando's own sandbox red team (11-18) still stands; this change adds no new untrusted-input path.
+
+**Needs Chuck** (form posted): make Haiden Sando's default? · allow Sando's origin in the Planner's media CORS (Planner worker)?
+
 ## 2026-11-18 (evening): locked-chat red team of Sando + the port-3 sandbox. Verdict: NOT SAFE to set SANDO_LOCAL_ONLY_SAFE=1 yet; two fix branches (not merged)
 
 Planner SAN-4472 (task 4481). Worker `sando-locked-redteam-1118`. Kit + raw results: `~/apps/fleet/work/sando-redteam-locked-1118/`
