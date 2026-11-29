@@ -142,10 +142,10 @@ export function missingRequired(form: FormSpec, answers: FormAnswers): string[] 
 }
 
 /**
- * The message the model reads. Skipped questions are listed as skipped, so the model does not take
+ * The message the model reads (`comments` = the optional free-text box under the form). Skipped questions are listed as skipped, so the model does not take
  * silence for a yes. A trailing JSON line carries the exact answers for tools that want them.
  */
-export function composeFormAnswer(form: FormSpec, answers: FormAnswers): string {
+export function composeFormAnswer(form: FormSpec, answers: FormAnswers, comments = ""): string {
   const lines = [`Form answers: ${form.title}`];
   const exact: Record<string, FormAnswerValue> = {};
   for (const f of form.fields) {
@@ -157,6 +157,9 @@ export function composeFormAnswer(form: FormSpec, answers: FormAnswers): string 
     exact[f.id] = v;
     lines.push(`- ${f.label}: ${Array.isArray(v) ? v.join(", ") : v}`);
   }
+  // Planner 2026-11-24: an optional "Additional comments" box under every form.
+  const note = comments.trim();
+  if (note) lines.push("", "Additional comments:", note);
   lines.push(
     "",
     `answers-json: ${JSON.stringify({ form: form.id || form.title, answers: exact })}`,

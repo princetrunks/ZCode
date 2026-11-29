@@ -36,6 +36,8 @@ import {
 interface SavedFormState {
   at: number;
   answers: FormAnswers;
+  /** The optional "Additional comments" box (Planner 2026-11-24). */
+  comments?: string;
 }
 
 function readSaved(key: string): SavedFormState | null {
@@ -55,13 +57,14 @@ function writeSaved(key: string, state: SavedFormState): void {
   }
 }
 
-const chipClassName =
+// Shared with the ```abtest block (rich-blocks.tsx).
+export const chipClassName =
   "inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1 text-ui-sm transition-colors outline-none " +
   "focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-70 " +
   "max-md:min-h-11 max-md:px-4";
-const chipOffClassName = "border-border bg-background text-foreground hover:bg-hover";
-const chipOnClassName = "border-primary bg-primary text-primary-foreground";
-const textInputClassName =
+export const chipOffClassName = "border-border bg-background text-foreground hover:bg-hover";
+export const chipOnClassName = "border-primary bg-primary text-primary-foreground";
+export const textInputClassName =
   "w-full min-w-0 rounded-md border border-input-border bg-input px-2.5 py-1.5 text-ui-base text-foreground " +
   "outline-none placeholder:text-foreground-subtlest focus-visible:border-input-border-focused disabled:opacity-70 " +
   "max-md:min-h-11 max-md:text-[16px]";
@@ -214,6 +217,9 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState<SavedFormState | null>(() => readSaved(key));
   const [answers, setAnswers] = useState<FormAnswers>(() => saved?.answers ?? {});
+  const [comments, setComments] = useState(() =>
+    typeof saved?.comments === "string" ? saved.comments : "",
+  );
   const [editing, setEditing] = useState(false);
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState("");
@@ -235,8 +241,9 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
         return;
       }
       let result: Promise<boolean> | null = null;
+      const note = comments.trim();
       const detail: FormSubmitDetail = {
-        text: composeFormAnswer(parsed.form, clean),
+        text: composeFormAnswer(parsed.form, clean, note),
         answers: clean,
         formId: parsed.form.id || parsed.form.title,
         accept: (r) => {
@@ -262,7 +269,7 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
             setWarning(intl.formatMessage({ id: "sando.form.notSent" }));
             return;
           }
-          const next = { at: Date.now(), answers: clean };
+          const next = { at: Date.now(), answers: clean, comments: note };
           writeSaved(key, next);
           setSaved(next);
           setEditing(false);
@@ -270,7 +277,7 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
         .catch(() => setWarning(intl.formatMessage({ id: "sando.form.notSent" })))
         .finally(() => setSending(false));
     },
-    [answers, intl, key, parsed, sending],
+    [answers, comments, intl, key, parsed, sending],
   );
 
   if (!parsed.ok) {
@@ -286,6 +293,9 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
 
   const { form } = parsed;
   const answered = saved !== null && !editing;
+  // Planner 2026-11-24: a progress bar once a form has two or more required questions.
+  const requiredCount = form.fields.filter((f) => f.required).length;
+  const requiredDone = requiredCount - missingRequired(form, trimAnswers(answers)).length;
   const answeredAt = saved
     ? new Date(saved.at).toLocaleString([], {
         month: "short",
@@ -311,6 +321,22 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
             <p className="mt-1 text-ui-sm text-muted-foreground">{form.intro}</p>
           ) : null}
         </div>
+        {requiredCount > 1 ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-muted-foreground">
+            <progress
+              className="sando-form__progress min-w-0 flex-[1_1_8rem]"
+              max={requiredCount}
+              value={requiredDone}
+              aria-label={intl.formatMessage({ id: "sando.form.progressLabel" })}
+            />
+            <span>
+              {intl.formatMessage(
+                { id: "sando.form.progress" },
+                { done: requiredDone, total: requiredCount },
+              )}
+            </span>
+          </div>
+        ) : null}
         {form.fields.map((field) => {
           const inputId = `sando-form-${uid}-${field.id}`;
           return (
@@ -335,6 +361,20 @@ export function FormBlock({ code, scope, fallback }: FormBlockProps) {
             </fieldset>
           );
         })}
+        <fieldset className="m-0 min-w-0 border-0 p-0" disabled={locked}>
+          <legend className="mb-1.5 p-0 text-ui-sm font-medium text-foreground">
+            {intl.formatMessage({ id: "sando.form.comments" })}
+          </legend>
+          <textarea
+            className={cn(textInputClassName, "resize-y")}
+            rows={2}
+            aria-label={intl.formatMessage({ id: "sando.form.comments" })}
+            value={comments}
+            disabled={locked}
+            onKeyDown={(event) => event.stopPropagation()}
+            onChange={(event) => setComments(event.target.value)}
+          />
+        </fieldset>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span
             className={cn("mr-auto text-ui-xs", warning ? "text-warning" : "text-muted-foreground")}

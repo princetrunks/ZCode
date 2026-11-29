@@ -35,6 +35,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { BundledTheme } from "shiki";
@@ -43,8 +44,8 @@ import type { Pluggable, PluggableList } from "unified";
 import { CodeBlock, CodeBlockHeader } from "@/components/ai-elements/code-block.js";
 import { FormBlock } from "@/components/ai-elements/form-block.js";
 import { isFormLanguage } from "@/lib/formSpec.js";
-import { AudioBlock, ChartBlock, FlowBlock } from "@/components/ai-elements/rich-blocks.js";
-import { isAudioLanguage, isChartLanguage, isFlowLanguage } from "@/lib/richFences.js";
+import { richFenceBlock } from "@/components/ai-elements/rich-blocks.js";
+import { isStillOpenFence, openRichFence } from "@/lib/richFences.js";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1354,6 +1355,10 @@ export const MessageResponse = memo(
       [projectedCitationMarkdown],
     );
     const streamdownMode = resolveMessageStreamdownMode(renderStreaming);
+    // Sando: the trailing rich fence that is still streaming (read by the code renderer through a ref, so a new token
+    // never rebuilds the components map); every fence above it has closed and already draws as its block.
+    const openRichFenceRef = useRef<ReturnType<typeof openRichFence>>(null);
+    openRichFenceRef.current = renderStreaming ? openRichFence(targetMarkdown) : null;
     const messageRemarkPlugins = useMemo<PluggableList>(
       () => [
         // 显式传 remarkPlugins 会覆盖 Streamdown 默认插件；
@@ -1583,16 +1588,14 @@ export const MessageResponse = memo(
               />
             </CodeBlock>
           );
-          // Sando: ```form fences become answerable forms once the reply has finished streaming
-          // (a half-streamed spec is not valid JSON yet, so it shows as source until then).
-          if (!renderStreaming && isFormLanguage(language)) {
+          // Sando: ```form / ```chart / ```flow / ```audio / ```abtest / ```model3d / ```usage3d draw as blocks once their
+          // fence has CLOSED (same rule as the Planner): the fence still streaming is not valid JSON yet, so it stays plain
+          // code until its closing ``` arrives, while the reply goes on below it.
+          if (renderStreaming && isStillOpenFence(openRichFenceRef.current, language, codeText)) return codeBlock;
+          if (isFormLanguage(language)) {
             return <FormBlock code={codeText} scope={sessionId} fallback={codeBlock} />;
           }
-          // Sando: ```chart / ```flow / ```audio (same contract as the Planner), also only once the fence is complete.
-          if (!renderStreaming && isChartLanguage(language)) return <ChartBlock code={codeText} fallback={codeBlock} />;
-          if (!renderStreaming && isFlowLanguage(language)) return <FlowBlock code={codeText} fallback={codeBlock} />;
-          if (!renderStreaming && isAudioLanguage(language)) return <AudioBlock code={codeText} fallback={codeBlock} />;
-          return codeBlock;
+          return richFenceBlock(language, codeText, codeBlock, sessionId) ?? codeBlock;
         },
         blockquote: MarkdownBlockquote,
         li: MarkdownListItem,

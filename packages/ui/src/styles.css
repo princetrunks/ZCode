@@ -2166,3 +2166,69 @@ body {
 .sando-flow__label { color: var(--color-foreground); overflow-wrap: anywhere; }
 .sando-flow__step.is-todo .sando-flow__label { color: var(--color-foreground-subtle); }
 .sando-flow__status { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--flow-c); }
+
+/* Sando (ShrineTech): the Planner's newer rich blocks (rich-blocks.tsx; ported from Project_Planner client/src/lib/richBlocks.css,
+   2026-11-29). Chart special types (timeline / heatmap / delta / breakdown), ```model3d, ```usage3d, the form progress bar.
+   Planner tokens map to Sando's: --border-color → --color-border, --text-* → --color-foreground(-subtle), --accent-blue →
+   the chart's --viz-1, --accent-red → --viz-8. The echarts plot (enhancedCharts.js, verbatim) and the 3D stages draw with
+   the Planner's fixed Tokyo Night colours, so they sit on a dark plate in light mode too (their text stays readable). */
+.sando-chart .pp-chart__special { padding: 8px; text-align: start; }
+.sando-chart .pp-chart__heatmap { display: grid; gap: 4px; overflow-x: auto; font-size: 0.78rem; }
+.sando-chart .pp-chart__cell, .sando-chart .pp-chart__filter {
+  border: 1px solid var(--color-border); border-radius: 6px; color: var(--viz-text); min-height: 44px; font: inherit;
+}
+.sando-chart .pp-chart__cell { cursor: pointer; background: color-mix(in oklab, var(--viz-1) calc(var(--heat, 0) * 100%), transparent); }
+.sando-chart .pp-chart__cell:focus-visible, .sando-chart .pp-chart__filter:focus-visible { outline: 2px solid var(--viz-1); outline-offset: 2px; }
+.sando-chart .pp-chart__filter { background: var(--viz-surface); align-self: start; padding-inline: 8px; max-width: 100%; min-height: 32px; font-size: 0.78rem; }
+.sando-chart .pp-chart__readout { display: block; padding-block: 8px; font-size: 0.78rem; color: var(--viz-text-muted); }
+.sando-chart .pp-chart__heat-label { align-self: center; overflow-wrap: anywhere; color: var(--viz-text-muted); }
+.sando-chart .pp-chart__measure { display: grid; gap: 4px; margin-bottom: 12px; overflow-wrap: anywhere; font-size: 0.82rem; color: var(--viz-text); }
+.sando-chart .pp-chart__measure strong { font-weight: 500; }
+.sando-chart .pp-chart__measure small { color: var(--viz-text-muted); font-variant-numeric: tabular-nums; }
+.sando-chart .pp-chart__track { position: relative; height: 9px; border-radius: 9px; background: var(--viz-grid); }
+.sando-chart .pp-chart__range { position: absolute; min-inline-size: 3px; height: 100%; border-radius: inherit; background: var(--viz-1); }
+.sando-chart .pp-chart__range.is-negative { background: var(--viz-8); }
+.sando-chart .pp-chart__enhanced { inline-size: 100%; block-size: 235px; min-inline-size: 0; border-radius: 8px; background: #1a1b26; }
+.sando-chart .pp-chart__exact { border-top: 1px solid var(--color-border); margin-block-start: 4px; }
+.sando-chart .pp-chart__exact > summary { padding: 9px 6px; cursor: pointer; color: var(--viz-text-muted); font-size: 0.8rem; }
+.sando-chart .pp-chart__exact[open] > summary { margin-block-end: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sando-chart .pp-chart__enhanced { animation: sando-rich-in 350ms ease-out both; }
+  @keyframes sando-rich-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+}
+
+/* ```model3d: the canvas class comes from model3dViewer.js. */
+.sando-m3d__stage { height: min(56vh, 380px); background: #1a1b26; }
+.sando-m3d__stage .pp-m3d__canvas { display: block; width: 100%; height: 100%; touch-action: pan-x pan-y; cursor: pointer; }
+.sando-m3d__stage .pp-m3d__canvas.is-active { cursor: grab; }
+.sando-m3d__stage .pp-m3d__canvas.is-active:active { cursor: grabbing; }
+@media (max-width: 768px) { .sando-m3d__stage { height: min(48vh, 300px); } }
+.sando-m3d-full {
+  position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; background: var(--color-background);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.sando-m3d-full > [data-sando-rich] { flex: 1; min-height: 0; }
+.sando-m3d-full .sando-m3d__stage { height: auto; }
+html.sando-m3d-locked, html.sando-m3d-locked body { overflow: hidden; }
+
+/* ```usage3d: the classes come from usage3dRender.js (a Tokyo Night card with a soft glow, as on the Planner's board). */
+.sando-usage3d .u3d { position: relative; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(122, 162, 247, 0.14), rgba(26, 27, 38, 0) 60%), #1a1b26;
+  box-shadow: 0 0 0 1px rgba(122, 162, 247, 0.18), 0 6px 24px rgba(187, 154, 247, 0.12); }
+.sando-usage3d .u3d:empty { display: none; }
+.sando-usage3d .u3d-stage { position: relative; }
+.sando-usage3d .u3d-canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.sando-usage3d .u3d-tip { position: absolute; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+  font-size: 12px; padding: 3px 8px; border-radius: 6px; color: #c0caf5; background: rgba(36, 40, 59, 0.92);
+  border: 1px solid rgba(122, 162, 247, 0.35); box-shadow: 0 0 12px rgba(122, 162, 247, 0.25); }
+.sando-usage3d .u3d-legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 4px; }
+.sando-usage3d .u3d-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: #a9b1d6;
+  background: rgba(36, 40, 59, 0.7); border: 1px solid #292e42; border-radius: 999px; padding: 3px 9px; cursor: pointer; }
+.sando-usage3d .u3d-chip.is-on, .sando-usage3d .u3d-chip:hover { border-color: rgba(122, 162, 247, 0.55); color: #c0caf5; }
+.sando-usage3d .u3d-chip:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 2px; }
+.sando-usage3d .u3d-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+.sando-usage3d .u3d-chip__val { color: #c0caf5; font-variant-numeric: tabular-nums; }
+.sando-usage3d .u3d-days { font-size: 11px; color: #737aa2; padding: 0 12px 8px; }
+
+/* ```form: the required-answers progress bar (Planner 2026-11-24). */
+.sando-form__progress { block-size: 0.45rem; accent-color: var(--color-primary); }
