@@ -1,4 +1,4 @@
-// Sando (ShrineTech): VERBATIM copy of the Planner's client/src/lib/chartSpec.js (2026-10-27) — keep the two identical;
+// Sando (ShrineTech): VERBATIM copy of the Planner's client/src/lib/chartSpec.js (Planner 92d154d2c, 2026-11-24) — keep the two identical;
 // change it there first, then copy. Types: chartSpec.d.ts.
 // ```chart and ```flow blocks — small data charts and status flows inside a chat reply (Chat, Dive In, /lily; 2026-10-27).
 // Pure helpers (no DOM, no React) so node tests and Sando's workbench can use the same file: parse the JSON specs, nice
@@ -13,7 +13,7 @@
 //
 // Colour is the job of the renderer (CSS --viz-1..8, validated with the dataviz method); a spec never carries hex.
 
-export const CHART_TYPES = new Set(['line', 'bar', 'area', 'scatter', 'donut']);
+export const CHART_TYPES = new Set(['line', 'bar', 'area', 'scatter', 'donut', 'timeline', 'heatmap', 'delta', 'breakdown']);
 export const MAX_SERIES = 8;          // categorical palette size: a 9th hue is never generated
 export const MAX_SCATTER_SERIES = 3;  // only the first three slots separate under all-pairs (scatter)
 export const MAX_DONUT_SLICES = 6;    // the rest fold into "Other"
@@ -34,8 +34,9 @@ export function parseChartSpec(src) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'needs a JSON object' };
   let type = String(raw.type || raw.kind || 'line').toLowerCase();
   if (type === 'pie' || type === 'doughnut') type = 'donut';
+  if (type === 'gantt') type = 'timeline';
   if (type === 'column') type = 'bar';
-  if (!CHART_TYPES.has(type)) return { ok: false, error: `unknown type "${type}" (line, bar, area, scatter, donut)` };
+  if (!CHART_TYPES.has(type)) return { ok: false, error: `unknown type "${type}" (${[...CHART_TYPES].join(', ')})` };
   const base = {
     type,
     title: str(raw.title || ''),
@@ -45,6 +46,36 @@ export function parseChartSpec(src) {
     note: str(raw.note || raw.caption || '', 240),
     notes: [],
   };
+
+  if (type === 'timeline') {
+    const day = value => {
+      const text = str(value, 11);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+      const time = Date.parse(text);
+      return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === text ? text : null;
+    };
+    const entries = (Array.isArray(raw.entries) ? raw.entries : []).slice(0, 40).flatMap(entry => {
+      const label = str(entry?.label, 80).trim();
+      const start = day(entry?.start);
+      const end = day(entry?.end ?? entry?.start);
+      const status = str(entry?.status, 24);
+      return label && start && end && end >= start ? [{ label, start, end, status }] : [];
+    });
+    if (!entries.length) return { ok: false, error: 'timeline needs entries with label and ISO start/end dates' };
+    return { ok: true, chart: { ...base, entries } };
+  }
+
+  if (type === 'delta') {
+    const changes = (Array.isArray(raw.changes) ? raw.changes : []).slice(0, 30).flatMap(item => {
+      const label = str(item?.label, 80).trim();
+      const before = num(item?.before);
+      const after = num(item?.after);
+      return label && before !== null && after !== null && Number.isFinite(after - before)
+        ? [{ label, before, after, delta: after - before }] : [];
+    });
+    if (!changes.length) return { ok: false, error: 'delta needs changes with label, before and after' };
+    return { ok: true, chart: { ...base, changes } };
+  }
 
   if (type === 'donut') {
     let labels;
@@ -97,6 +128,12 @@ export function parseChartSpec(src) {
   const x = Array.from({ length: Math.min(n, MAX_POINTS) }, (_, i) => str(xIn?.[i] ?? i + 1, 40));
   series = series.map((s) => ({ name: s.name, values: x.map((_, i) => num(s.data[i])) }));
   if (!series.some((s) => s.values.some((v) => v !== null))) return { ok: false, error: 'no numeric values' };
+  if (type === 'heatmap' && x.length > 24) {
+    base.notes.push('showing the first 24 columns');
+    x.splice(24);
+    series.forEach(s => s.values.splice(24));
+    if (!series.some(s => s.values.some(v => v !== null))) return { ok: false, error: 'no numeric values in the first 24 columns' };
+  }
   if (type === 'bar' && x.length * series.length > 120) base.notes.push('many bars: a line chart may read better');
   return { ok: true, chart: { ...base, x, series } };
 }
@@ -136,6 +173,18 @@ export function formatValue(v, unit = '') {
 /** Every value of a chart as table rows (the always-available reading path): → { head: [...], rows: [[...]] }. */
 export function chartTable(chart) {
   const u = chart.unit;
+  if (chart.type === 'timeline') return {
+    head: ['Item', 'Start', 'End', 'Status'],
+    rows: chart.entries.map(({ label, start, end, status }) => [label, start, end, status]),
+  };
+  if (chart.type === 'delta') return {
+    head: ['Metric', 'Before', 'After', 'Change'],
+    rows: chart.changes.map(({ label, before, after, delta }) => [label, ...[before, after, delta].map(value => formatValue(value, u))]),
+  };
+  if (chart.type === 'heatmap') return {
+    head: ['Series', ...chart.x],
+    rows: chart.series.map(s => [s.name || 'Value', ...s.values.map(value => formatValue(value, u))]),
+  };
   if (chart.type === 'donut') {
     return { head: ['', 'Value', 'Share'], rows: chart.slices.map((s) => [s.label, formatValue(s.value, u), `${((s.value / chart.total) * 100).toFixed(1)}%`]) };
   }

@@ -1,4 +1,4 @@
-// Sando (ShrineTech): VERBATIM copy of the Planner's client/src/lib/chartRender.js (2026-10-27) — keep the two identical;
+// Sando (ShrineTech): VERBATIM copy of the Planner's client/src/lib/chartRender.js (Planner 92d154d2c, 2026-11-24) — keep the two identical;
 // change it there first, then copy. Types: chartRender.d.ts.
 // SVG renderer for ```chart blocks (spec: lib/chartSpec.js). Loaded lazily by lib/richBlocks.js on the first chart.
 // No chart library: line / bar / area / scatter / donut in plain SVG, following the dataviz method — 2px lines, ≤24px bars
@@ -344,6 +344,53 @@ function drawDonut(wrap, chart, W) {
   return svg;
 }
 
+function drawSpecial(wrap, chart) {
+  if (chart.type === 'heatmap') {
+    const values = chart.series.flatMap(s => s.values).filter(value => value !== null);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const grid = h('div', 'pp-chart__heatmap');
+    grid.style.gridTemplateColumns = `minmax(6rem, 1fr) repeat(${chart.x.length}, minmax(4rem, 1fr))`;
+    const readout = h('output', 'pp-chart__readout', 'Select a cell for its exact value.');
+    grid.append(h('span', '', 'Series'), ...chart.x.map(label => h('span', 'pp-chart__heat-label', label)));
+    for (const s of chart.series) {
+      grid.append(h('span', 'pp-chart__heat-label', s.name || 'Value'));
+      s.values.forEach((value, index) => {
+        const cell = h('button', 'pp-chart__cell', formatValue(value, chart.unit));
+        cell.type = 'button';
+        const detail = `${s.name || 'Value'} · ${chart.x[index]} · ${value === null ? 'No data' : String(value) + (chart.unit ? ' ' + chart.unit : '')}`;
+        cell.setAttribute('aria-label', detail);
+        cell.style.setProperty('--heat', value === null ? 0 : 0.12 + 0.52 * (max === min ? 0.5 : (value - min) / (max - min)));
+        cell.addEventListener('click', () => { readout.textContent = detail; });
+        grid.append(cell);
+      });
+    }
+    wrap.append(grid, readout);
+    return;
+  }
+  const timeline = chart.type === 'timeline';
+  const entries = timeline ? chart.entries : chart.changes;
+  const min = timeline ? Math.min(...entries.map(item => Date.parse(item.start))) : 0;
+  const max = timeline ? Math.max(...entries.map(item => Date.parse(item.end))) : Math.max(...entries.map(item => Math.abs(item.delta)));
+  const span = (max - min) || 1;
+  for (const item of entries) {
+    const row = h('div', 'pp-chart__measure');
+    const track = h('div', 'pp-chart__track');
+    const bar = h('span', 'pp-chart__range');
+    const start = timeline ? (Date.parse(item.start) - min) / span * 100 : 50;
+    const size = timeline ? (Date.parse(item.end) - Date.parse(item.start)) / span * 100 : Math.abs(item.delta) / span * 50;
+    bar.style.insetInlineStart = `${Math.min(99, !timeline && item.delta < 0 ? start - size : start)}%`;
+    bar.style.inlineSize = `${size}%`;
+    if (timeline && item.status === 'blocked') bar.classList.add('is-negative');
+    if (!timeline && item.delta < 0) bar.classList.add('is-negative');
+    track.append(bar);
+    const detail = timeline ? `${item.start} → ${item.end}${item.status ? ' · ' + item.status : ''}`
+      : `${formatValue(item.before, chart.unit)} → ${formatValue(item.after, chart.unit)} (${item.delta > 0 ? '+' : ''}${formatValue(item.delta, chart.unit)})`;
+    row.append(h('strong', '', item.label), track, h('small', '', detail));
+    wrap.append(row);
+  }
+}
+
 /**
  * Draw `chart` into `host` (an empty element). Re-draws when the host's width changes (phone rotation, side panel).
  * → { destroy }.
@@ -352,19 +399,71 @@ export function renderChart(host, chart) {
   const box = h('div', 'pp-chart');
   if (chart.title) box.append(h('div', 'pp-chart__title', chart.title));
   if (chart.yLabel && chart.type !== 'donut' && chart.type !== 'scatter') box.append(h('div', 'pp-chart__ylabel', chart.yLabel + (chart.unit && chart.unit !== '%' ? ` (${chart.unit})` : '')));
+  if (['timeline', 'heatmap', 'delta'].includes(chart.type)) {
+    const wrap = h('div', 'pp-chart__plot pp-chart__special');
+    box.append(wrap);
+    for (const note of [chart.note, ...chart.notes].filter(Boolean)) box.append(h('div', 'pp-chart__note', note));
+    host.append(box);
+    drawSpecial(wrap, chart);
+    if (chart.type !== 'delta') {
+      import('./enhancedCharts.js').then(({ mountEnhancedChart }) => {
+        if (!wrap.isConnected) return;
+        const plot = h('div', 'pp-chart__enhanced');
+        plot.setAttribute('role', 'img');
+        plot.setAttribute('aria-label', chart.title || chart.type);
+        wrap.prepend(plot);
+        try {
+          mountEnhancedChart(plot, chart);
+        } catch {
+          plot.remove();
+          return;
+        }
+        // Keep the original exact-value controls beneath the enhanced heatmap.
+        if (chart.type === 'timeline') wrap.querySelectorAll('.pp-chart__measure').forEach(row => row.remove());
+        else {
+          const details = h('details', 'pp-chart__exact');
+          details.append(h('summary', '', 'Browse exact values'), wrap.querySelector('.pp-chart__heatmap'), wrap.querySelector('.pp-chart__readout'));
+          wrap.append(details);
+        }
+      }).catch(() => {});
+    }
+    return { destroy() {} };
+  }
   const lg = legend(chart, chart.type === 'line' ? 'line' : chart.type === 'scatter' ? 'dot' : 'rect');
   if (lg) box.append(lg);
   const wrap = h('div', 'pp-chart__plot');
   box.append(wrap);
   for (const t of [chart.note, ...chart.notes].filter(Boolean)) box.append(h('div', 'pp-chart__note', t));
   host.append(box);
+  let selection = '';
+  if (chart.type === 'breakdown') {
+    const filter = h('select', 'pp-chart__filter');
+    filter.setAttribute('aria-label', 'Filter series');
+    const all = h('option', '', 'All series');
+    all.value = '';
+    filter.append(all);
+    chart.series.forEach((series, i) => {
+      const option = h('option', '', series.name || `Series ${i + 1}`);
+      option.value = String(i);
+      filter.append(option);
+    });
+    wrap.before(filter);
+    filter.addEventListener('change', () => { selection = filter.value; lastW = 0; draw(); });
+  }
   let lastW = 0;
   const draw = () => {
     const W = Math.max(260, Math.floor(wrap.clientWidth || host.clientWidth || 600));
     if (Math.abs(W - lastW) < 24 && lastW) return;
     lastW = W;
     wrap.replaceChildren();
-    const svg = chart.type === 'donut' ? drawDonut(wrap, chart, W) : chart.type === 'scatter' ? drawScatter(wrap, chart, W) : drawCartesian(wrap, chart, W);
+    const visible = chart.type === 'breakdown'
+      ? { ...chart, type: 'bar', series: selection === '' ? chart.series : [chart.series[Number(selection)]] }
+      : chart;
+    if (chart.type === 'breakdown' && !visible.series.some(s => s.values.some(v => v !== null))) {
+      wrap.append(h('p', 'pp-chart__note', 'No values for this series.'));
+      return;
+    }
+    const svg = chart.type === 'donut' ? drawDonut(wrap, chart, W) : chart.type === 'scatter' ? drawScatter(wrap, chart, W) : drawCartesian(wrap, visible, W);
     wrap.prepend(svg);
   };
   draw();

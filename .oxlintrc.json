@@ -15,6 +15,28 @@
       }
     },
     {
+      // Sando: verbatim copies of the Project Planner's rich-block modules (each file's header says so). They must stay
+      // byte-identical to the Planner's, so its style is not re-linted here: fix a finding in the Planner, then copy.
+      "files": [
+        "packages/ui/src/lib/chartRender.js",
+        "packages/ui/src/lib/chartSpec.js",
+        "packages/ui/src/lib/enhancedCharts.js",
+        "packages/ui/src/lib/gcodeToolpath.js",
+        "packages/ui/src/lib/gcodeWorker.js",
+        "packages/ui/src/lib/model3dColours.js",
+        "packages/ui/src/lib/model3dSpec.js",
+        "packages/ui/src/lib/model3dViewer.js",
+        "packages/ui/src/lib/threeMfColour.js",
+        "packages/ui/src/lib/usage3dRender.js",
+        "packages/ui/src/lib/usage3dSpec.js"
+      ],
+      "rules": {
+        "max-lines": "off",
+        "no-control-regex": "off",
+        "unicorn/no-new-array": "off"
+      }
+    },
+    {
       "files": ["**/i18n/locales/*.ts"],
       "rules": {
         "max-lines": "off"
